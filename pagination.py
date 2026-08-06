@@ -1,11 +1,13 @@
-def display_results_page(results, page_number, page_size):
+from __future__ import annotations
+
+
+def display_results_page(results, page_number: int, page_size: int) -> None:
     if not results:
         print("No results to show.")
         return
 
     start_index = page_number * page_size
     end_index = start_index + page_size
-
     page_items = results[start_index:end_index]
 
     if not page_items:

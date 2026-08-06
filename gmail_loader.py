@@ -2,8 +2,6 @@ import random
 import time
 
 from googleapiclient.errors import HttpError
-
-import os.path
 from email.utils import parseaddr
 
 from google.auth.transport.requests import Request
@@ -14,11 +12,12 @@ from googleapiclient.discovery import build
 from console_ui import display_loading_progress
 from gmail_quota_limiter import GmailQuotaLimiter
 
+from app_paths import CREDENTIALS_FILE, TOKEN_FILE
 
 SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 
 gmail_quota_limiter = GmailQuotaLimiter(
-    max_units=5400,
+    max_units=14_000,
     window_seconds=60.0
 )
 
@@ -26,49 +25,57 @@ gmail_quota_limiter = GmailQuotaLimiter(
 def get_gmail_service():
     creds = None
 
-    if os.path.exists("token.json"):
-        creds = Credentials.from_authorized_user_file("token.json", SCOPES)
+    if TOKEN_FILE.exists():
+        creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
 
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
         else:
+            if not CREDENTIALS_FILE.exists():
+                raise FileNotFoundError(
+                    f"credentials.json not found: {CREDENTIALS_FILE}"
+                )
+
             flow = InstalledAppFlow.from_client_secrets_file(
-                "credentials.json",
+                str(CREDENTIALS_FILE),
                 SCOPES
             )
             creds = flow.run_local_server(port=0)
 
-        with open("token.json", "w") as token:
+        with TOKEN_FILE.open("w", encoding="utf-8") as token:
             token.write(creds.to_json())
 
     return build("gmail", "v1", credentials=creds)
 
 
-def list_gmail_message_ids(service, limit, query=None):
+def list_gmail_message_ids(service, limit=None, query=None):
+    if limit is not None and limit <= 0:
+        return []
+
     message_ids = []
     next_page_token = None
 
-    while len(message_ids) < limit:
-        remaining = limit - len(message_ids)
-        page_size = min(remaining, 500)
+    while limit is None or len(message_ids) < limit:
+        remaining = None if limit is None else limit - len(message_ids)
+        page_size = 500 if remaining is None else min(remaining, 500)
 
         gmail_quota_limiter.acquire(5)
-        
+
         response = service.users().messages().list(
             userId="me",
             q=query,
             maxResults=page_size,
-            pageToken=next_page_token
+            pageToken=next_page_token,
         ).execute()
 
         page_messages = response.get("messages", [])
         message_ids.extend(page_messages)
-
         next_page_token = response.get("nextPageToken")
 
         if not next_page_token or not page_messages:
             break
+
     return message_ids
 
 def split_into_chunks(items, chunk_size=20):
@@ -87,11 +94,9 @@ def load_gmail_metadata(
         message_ids,
         chunk_size=chunk_size
     ):
-        chunk_results, attempt, had_retries = (
-            load_message_metadata_batch(
-                service,
-                message_chunk
-            )
+        chunk_results, _, _ = load_message_metadata_batch(
+            service,
+            message_chunk,
         )
 
         loaded_messages.extend(chunk_results)
@@ -104,12 +109,6 @@ def load_gmail_metadata(
 
     print()
 
-    if len(loaded_messages) != len(message_ids):
-        raise RuntimeError(
-            f"Loaded {len(loaded_messages)} of "
-            f"{len(message_ids)} Gmail messages."
-        )
-
     return loaded_messages
 
 
@@ -120,7 +119,7 @@ def load_message_metadata_batch(
 ):
     loaded_batch_messages = []
     pending_message_ids = list(message_ids)
-    
+    not_found_message_ids = set()
     had_retries = False
     attempt = 0
 
@@ -130,6 +129,13 @@ def load_message_metadata_batch(
 
         def handle_response(request_id, response, exception):
             if exception is not None:
+                if (
+                    isinstance(exception, HttpError)
+                    and exception.resp.status == 404
+                ):
+                    not_found_message_ids.add(request_id)
+                    return
+
                 if is_retryable_gmail_error(exception):
                     retry_message_ids.add(request_id)
                 else:
@@ -138,7 +144,7 @@ def load_message_metadata_batch(
                     )
 
                 return
-
+            
             headers = response["payload"]["headers"]
 
             raw_sender = get_header(headers, "From")
@@ -183,7 +189,7 @@ def load_message_metadata_batch(
                 request_id=message_info["id"]
             )
 
-        required_units = len(pending_message_ids) * 20
+        required_units = len(pending_message_ids) * 5
 
         gmail_quota_limiter.acquire(required_units)
 
@@ -230,14 +236,23 @@ def load_message_metadata_batch(
             for message_info in pending_message_ids
             if message_info["id"] in retry_message_ids
         ]
-    print(f"Requested IDs: {len(message_ids)}")
-    print(f"Loaded messages: {len(loaded_batch_messages)}")
     
-    if len(loaded_batch_messages) != len(message_ids):
+    expected_loaded_count = (
+        len(message_ids) - len(not_found_message_ids)
+    )
+
+    if len(loaded_batch_messages) != expected_loaded_count:
         raise RuntimeError(
-            f"Loaded {len(loaded_batch_messages)} of {len(message_ids)} messages."
+            f"Loaded {len(loaded_batch_messages)} of "
+            f"{expected_loaded_count} available messages."
         )
-    return loaded_batch_messages , attempt, had_retries
+
+    if not_found_message_ids:
+        print(
+            f"\nSkipped obsolete events: "
+            f"{len(not_found_message_ids)}"
+        )
+    return loaded_batch_messages, attempt, had_retries
 
 
 def get_header(headers, name):
@@ -279,13 +294,13 @@ def is_retryable_gmail_error(exception):
     )
 
 
-def load_emails_from_gmail(limit = None, query = None):
+def load_emails_from_gmail(limit=None, query=None):
     service = get_gmail_service()
 
     message_ids = list_gmail_message_ids(
         service,
-        limit = limit,
-        query = query
+        limit=limit,
+        query=query
     )
     loaded_messages = load_gmail_metadata(
         service,
@@ -437,4 +452,41 @@ def sync_emails_from_gmail(
         "history_id": latest_history_id,
         "changed_count": len(changed_message_ids),
         "new_count": len(loaded_messages)
+    }
+    
+def sync_missing_emails_from_gmail(
+    saved_message_ids,
+    limit=10000
+):
+    service = get_gmail_service()
+
+    message_ids = list_gmail_message_ids(
+        service,
+        limit=limit
+    )
+
+    missing_message_ids = [
+        message_info
+        for message_info in message_ids
+        if message_info["id"] not in saved_message_ids
+    ]
+
+    if not missing_message_ids:
+        return {
+            "messages": [],
+            "checked_count": len(message_ids),
+            "missing_count": 0
+        }
+
+    loaded_messages = load_gmail_metadata(
+        service,
+        missing_message_ids,
+        total_count=len(missing_message_ids),
+        chunk_size=20
+    )
+
+    return {
+        "messages": loaded_messages,
+        "checked_count": len(message_ids),
+        "missing_count": len(loaded_messages)
     }
