@@ -221,15 +221,3 @@ def run():
     root = tk.Tk()
     ParserWindow(root)
     root.mainloop()
-
-
-if __name__ == '__main__':
-    import sys
-    if '--self-test' in sys.argv:
-        from parserx.selftest import run as check
-        try:
-            check()
-        except Exception:
-            sys.exit(1)
-    else:
-        run()

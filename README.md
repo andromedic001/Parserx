@@ -1,61 +1,67 @@
-# Parserx — desktop email parser
+# Parserx
 
-Personal desktop version for Windows: Gmail and MBOX metadata search, incremental updates, CSV persistence and Excel export.
+Windows desktop application for Gmail and MBOX metadata search.
 
-## Start
+## Run
 
-Open `dist/Parserx.exe`. Python is not required for the executable.
-For Gmail, keep your Google Desktop OAuth `credentials.json` beside the executable. Your existing local configuration has been copied into this personal build folder. Complete Google sign-in in your browser when requested.
-For MBOX, no Google account is needed: Browse MBOX → select archive → enter a query → Search.
+Open `dist/Parserx.exe`. Keep it inside this project folder: source and executable share the same configuration and data.
 
-The interface is in English. Search modes retain their original names:
-- `all`: sender and subject.
-- `sender`: sender name/address.
-- `subject`: subject.
-- `date`: search only by From / To; the text query is ignored. Enter at least one date.
-- From / To: YYYY-MM-DD, both dates inclusive, interpreted in the computer's local timezone. These fields also filter sender/subject/all searches. Leave either end blank for an open range. Clear Dates removes the date filter.
-- Date fields apply to Search, not Load/Update/Sync or All Saved. Gmail filters by its message timestamp; MBOX uses the Date header, converted to local time. Malformed MBOX dates are skipped when a date range is active.
-- Empty query: all loaded MBOX messages, or recent Gmail messages up to the Gmail limit.
+- `config/credentials.json`: Google Desktop OAuth client configuration.
+- `data/token.json`: current Google login, written after successful sign-in.
+- `data/results.csv`: saved Gmail and MBOX results.
+- `data/sync_state.json`: incremental Gmail update cursor.
+- `exports/`: exported files. The save dialog can select another location.
 
-## Gmail buttons
+These private folders are excluded from Git. The original versions were backed up before reorganization. There is one active credentials file and one active token file.
 
-- **Sign in / Reconnect**: open Google sign-in without deleting token.json. Expired/revoked refresh tokens also trigger sign-in automatically on the next connection. The token is replaced only after successful authorization; cancelling keeps the old file.
+## Gmail login
 
-- **Load Gmail**: load recent messages up to the limit and initialize the Update cursor.
-- **Update Gmail**: retrieve newly added messages since the previous cursor. This does not mirror deletions or label changes.
-- **Sync Gmail**: search the latest messages up to the limit for records absent from saved results. Increase the limit to inspect older messages.
-- **All Saved**: show everything saved to CSV.
-- **Export Table**: export every result in the current table, including pages that are not visible. Choose All Saved first to export all saved records.
+Click **Sign in / Reconnect** and complete sign-in in your browser. If you close the browser page, click **Cancel Sign-in** in Parserx. The browser does not notify Parserx when its tab closes. Closing the Parserx window during sign-in also cancels the pending login. A timeout ends unattended attempts. Cancelling does not replace the existing token.
 
-Search results are saved automatically. Pages contain up to 100 rows. Background work keeps the window responsive; wait for the operation to finish before closing it. Browser sign-in has a three-minute timeout.
+## Search
 
-## Local data
+Browse MBOX loads an archive. Choose Gmail or MBOX, enter a query, then Search.
+Modes are All (sender and subject), Sender, Subject and Date.
+From / To use YYYY-MM-DD, inclusive, in the computer's local timezone. Entering a date selects Date; clearing both restores the previous mode. You can select Sender/Subject/All again to combine text with dates. Date mode ignores the text query.
 
-`results.csv`, `sync_state.json`, `token.json` and the Google configuration live beside the executable (beside source files when running Python). The Data Folder button opens that folder. Excel uses the location chosen in the save dialog.
+A blank query matches all messages in the date range, or all messages when there is no date restriction. Gmail limit caps retrieved matches. Date fields apply to Search only. Invalid MBOX date headers are skipped when filtering by date.
 
-If Windows Controlled Folder Access blocks Parserx from saving under Documents, allow the exact `Parserx.exe` through Windows Security, as was done for the development Python. Keep the protection enabled.
+## Buttons
 
-This is a personal build, not a public OAuth release. Do not share the data folder: it contains your OAuth tokens and email results. Secrets are not embedded in the executable and remain excluded from Git.
+- Load Gmail: save recent messages up to Gmail limit and initialize the Update cursor; ignores search filters.
+- Update Gmail: save newly added messages since the cursor; does not mirror deletions or labels.
+- Sync Gmail: find missing saved messages among the most recent Gmail limit messages.
+- All Saved: show all results already saved from both sources, without a network request or current filters.
+- Export Table: export the entire current result table, including all pages.
+- Data Folder: open the shared data folder.
+
+## Source layout
+
+- `gui.py`, `main.py`: small desktop and console launchers.
+- `parserx/ui/`: window behavior, layout, background tasks, console output and pagination.
+- `parserx/gmail/`: authentication, message retrieval, history synchronization and quota control.
+- `parserx/mbox/`: MBOX loading and text search.
+- `parserx/search/`: date filtering.
+- `parserx/storage/`: CSV and synchronization-state persistence.
+- `parserx/export/`: Excel export.
+- `parserx/service.py`: application operations connecting the interface and modules.
+- `parserx/paths.py`: shared file locations.
+- `tests/`: automated regression checks.
+- `docs/`: development and release notes.
 
 ## Development
 
-Requires Python 3.11+ with Tkinter.
+Python 3.11+ with Tkinter:
 
 ```powershell
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-lock.txt
 python gui.py
 python -m unittest discover -s tests -v
 python gui.py --self-test
 .\build_exe.ps1
 ```
 
-The build script accepts `-Python "C:\path\to\python.exe"` when Python is not on PATH. The old console entry point is still `python main.py`.
-`Parserx.exe --self-test` runs a short offline GUI/MBOX/Excel/restart check with temporary synthetic data and returns exit code 0 on success. It does not connect to Gmail or alter personal data.
+`build_exe.ps1 -Python "C:\path\to\python.exe"` selects a specific Python installation.
+`dist/Parserx.exe --self-test` checks synthetic MBOX data, export, reload and cancellation of a waiting subprocess. It does not access Gmail or alter personal data.
 
-## Release scope
-
-GUI and local offline workflows have automated checks. Live Gmail login/search/update and a manual visual check on the user's PC are still required before calling v1.0 final. SQLite, installers, auto-update and public OAuth distribution are outside this personal v1.0 scope.
-
-Date filtering reference: https://developers.google.com/workspace/gmail/api/guides/filtering
-
-Mode labels are All, Sender, Subject and Date. Entering either date automatically selects Date; clearing both restores the previous text mode. Date is absent from the dropdown while both fields are empty. With dates entered you can still choose Sender, Subject or All to combine text with the date range.
+This is a personal build; public OAuth distribution is outside the current scope.

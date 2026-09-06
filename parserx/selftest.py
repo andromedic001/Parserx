@@ -7,6 +7,12 @@ from email.message import EmailMessage
 from pathlib import Path
 
 
+def _idle_oauth(connection):
+    # Offline stand-in for a user who closed the browser without responding.
+    time.sleep(60)
+    connection.close()
+
+
 def run():
     import parserx.storage.csv_store as storage
     import parserx.storage.sync_state as sync_state
@@ -59,5 +65,26 @@ def run():
             window._run(window._initialize)
             wait()
             assert len(window.service.results) == 1
+            import multiprocessing
+            from parserx.gmail import auth
+            context = multiprocessing.get_context('spawn')
+            incoming, outgoing = context.Pipe(duplex=False)
+            process = context.Process(target=_idle_oauth, args=(outgoing,), daemon=True)
+            process.start()
+            outgoing.close()
+            auth._cancel_sign_in.clear()
+            auth.sign_in_active.set()
+            def pending_login():
+                try:
+                    return auth._wait_for_login(process, incoming)
+                finally:
+                    auth.sign_in_active.clear()
+            window._run(pending_login)
+            root.after(400, window.cancel_login_button.invoke)
+            wait()
+            assert not process.is_alive()
+            assert 'cancelled' in window.status.get().lower()
+            assert not window.busy
+            auth._cancel_sign_in.clear()
         finally:
             root.destroy()

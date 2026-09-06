@@ -38,3 +38,9 @@ parserx/ui/__init__.py
 tests/test_dates_auth.py
 tests/test_workflows.py
 requirements-lock.txt
+
+/config/
+
+/data/
+
+/exports/
