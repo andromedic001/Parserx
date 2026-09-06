@@ -65,3 +65,5 @@ python gui.py --self-test
 `dist/Parserx.exe --self-test` checks synthetic MBOX data, export, reload and cancellation of a waiting subprocess. It does not access Gmail or alter personal data.
 
 This is a personal build; public OAuth distribution is outside the current scope.
+
+Delete Selected removes selected rows from local saved results after confirmation. Select multiple rows with Ctrl or Shift. Gmail and MBOX messages remain intact; searching or syncing may add the results again.

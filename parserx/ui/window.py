@@ -116,12 +116,34 @@ class ParserWindow:
     def render(self):
         self.table.delete(*self.table.get_children())
         start = self.page * self.PAGE_SIZE
-        for row in self.rows[start:start + self.PAGE_SIZE]:
-            self.table.insert('', 'end', values=[row.get(key, '') for key in ('sender', 'email', 'subject', 'date')])
+        for index, row in enumerate(self.rows[start:start + self.PAGE_SIZE], start=start):
+            self.table.insert('', 'end', iid=str(index), values=[row.get(key, '') for key in ('sender', 'email', 'subject', 'date')])
         pages = max(1, (len(self.rows) + self.PAGE_SIZE - 1) // self.PAGE_SIZE)
         self.page_label.set(f'Page {self.page + 1} / {pages} · results: {len(self.rows)}')
         self.previous.configure(state='normal' if self.page > 0 and not self.busy else 'disabled')
         self.next.configure(state='normal' if self.page + 1 < pages and not self.busy else 'disabled')
+        self.update_delete_button()
+
+    def update_delete_button(self, event=None):
+        enabled = not self.busy and bool(self.table.selection())
+        self.delete_button.configure(state='normal' if enabled else 'disabled')
+
+    def delete_selected(self):
+        if self.busy or self.service is None:
+            return
+        selected = [self.rows[int(item)] for item in self.table.selection()]
+        if not selected:
+            return
+        confirmed = messagebox.askyesno(
+            'Delete saved results',
+            f'Delete {len(selected)} selected saved result(s)?\n\n'
+            'This removes them from local saved results only. Gmail messages and MBOX files will not be changed.\n'
+            'Searching or syncing again may add these results back.',
+            parent=self.root, default='no',
+        )
+        if confirmed:
+            visible = self.rows.copy()
+            self._run(lambda: self.service.delete_selected(selected, visible))
 
     def move_page(self, delta):
         target = self.page + delta

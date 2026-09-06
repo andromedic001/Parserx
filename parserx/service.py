@@ -89,3 +89,16 @@ class ParserService:
         if not export_results_to_excel(rows, path):
             raise OSError("Could not save the Excel file. Close it in Excel and check the destination folder.")
         return None, f"Excel saved: {path}"
+
+    def delete_selected(self, selected_rows, visible_rows):
+        def identity(row):
+            return row.get('message_id') or f"{row.get('email', '')}|{row.get('subject', '')}|{row.get('date', '')}"
+        selected_ids = {identity(row) for row in selected_rows}
+        remaining = [row for row in self.results if identity(row) not in selected_ids]
+        removed = len(self.results) - len(remaining)
+        if not save_results_to_csv(remaining):
+            raise OSError('Could not save changes. No saved results were deleted.')
+        self.results = remaining
+        self.saved_ids = {identity(row) for row in remaining}
+        visible = [row for row in visible_rows if identity(row) not in selected_ids]
+        return visible, f'Deleted {removed} saved result(s). Gmail and MBOX messages were not changed.'
