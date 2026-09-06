@@ -7,7 +7,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from console_ui import display_loading_progress
+from parserx.ui.console import display_loading_progress
 
 
 def decode_mime_header(value: str | None) -> str:
@@ -36,6 +36,7 @@ def load_emails_from_mbox(
 
     loaded_emails: list[dict[str, Any]] = []
 
+    mbox = None
     try:
         mbox = mailbox.mbox(str(path), create=False)
         total_messages = len(mbox)
@@ -86,6 +87,10 @@ def load_emails_from_mbox(
     except (OSError, mailbox.Error) as error:
         print(f"Could not open MBOX file: {error}")
         return None
+
+    finally:
+        if mbox is not None:
+            mbox.close()
 
 
 def search_mbox_emails(

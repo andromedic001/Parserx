@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 
-from app_paths import SYNC_STATE_FILE
+from parserx.paths import SYNC_STATE_FILE
 
 
 def load_sync_state():
@@ -16,7 +18,7 @@ def load_sync_state():
         print("Could not read sync_state.json.")
         return None
 
-    if not state.get("account_email") or not state.get("history_id"):
+    if not isinstance(state, dict) or not state.get("account_email") or not state.get("history_id"):
         return None
 
     return state
@@ -28,16 +30,21 @@ def save_sync_state(account_email: str, history_id: str) -> bool:
         "history_id": str(history_id),
     }
 
+    temporary = None
     try:
-        with SYNC_STATE_FILE.open("w", encoding="utf-8") as file:
-            json.dump(
-                state,
-                file,
-                indent=4,
-                ensure_ascii=False,
-            )
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=SYNC_STATE_FILE.parent,
+            prefix=".sync-", suffix=".tmp", delete=False,
+        ) as file:
+            temporary = file.name
+            json.dump(state, file, indent=4, ensure_ascii=False)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, SYNC_STATE_FILE)
     except OSError as error:
         print(f"Could not save sync_state.json: {error}")
         return False
-
+    finally:
+        if temporary and os.path.exists(temporary):
+            os.unlink(temporary)
     return True

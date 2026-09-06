@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import csv
+import os
+import tempfile
 from typing import Any
 
-from app_paths import RESULTS_CSV_FILE
+from parserx.paths import RESULTS_CSV_FILE
 
 FIELDNAMES = ["message_id", "email", "sender", "subject", "date"]
 
@@ -40,19 +42,25 @@ def load_results_from_csv(results, saved_message_ids) -> None:
 
 
 def save_results_to_csv(results) -> bool:
+    temporary = None
     try:
-        with RESULTS_CSV_FILE.open(
-            "w",
-            newline="",
-            encoding="utf-8",
+        with tempfile.NamedTemporaryFile(
+            mode="w", newline="", encoding="utf-8",
+            dir=RESULTS_CSV_FILE.parent, prefix=".results-", suffix=".tmp", delete=False,
         ) as file:
+            temporary = file.name
             writer = csv.DictWriter(file, fieldnames=FIELDNAMES)
             writer.writeheader()
             writer.writerows(results)
-    except OSError as error:
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, RESULTS_CSV_FILE)
+    except (OSError, csv.Error, ValueError) as error:
         print(f"Could not save results.csv: {error}")
         return False
-
+    finally:
+        if temporary and os.path.exists(temporary):
+            os.unlink(temporary)
     print(f"Results saved to: {RESULTS_CSV_FILE}")
     return True
 

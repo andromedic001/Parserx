@@ -5,8 +5,9 @@ from typing import Iterable, Mapping, Any
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
-from app_paths import RESULTS_XLSX_FILE
+from parserx.paths import RESULTS_XLSX_FILE
 
 
 def export_results_to_excel(
@@ -22,12 +23,11 @@ def export_results_to_excel(
     sheet.append(["Sender", "Email", "Subject", "Date"])
 
     for item in results:
-        sheet.append([
-            item.get("sender", ""),
-            item.get("email", ""),
-            item.get("subject", ""),
-            item.get("date", ""),
-        ])
+        # Email headers are text, including subjects that begin with '='.
+        sheet.append([ILLEGAL_CHARACTERS_RE.sub("", str(item.get(key, "") or ""))
+                      for key in ("sender", "email", "subject", "date")])
+        for cell in sheet[sheet.max_row]:
+            cell.data_type = "s"
 
     for column, width in {"A": 30, "B": 30, "C": 70, "D": 25}.items():
         sheet.column_dimensions[column].width = width

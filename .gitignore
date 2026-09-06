@@ -26,3 +26,15 @@ results.csv
 results.xlsx
 *.mbox
 *.mbx
+docs/RELEASE_CHECK.md
+docs/CLEANUP_REPORT.txt
+parserx/__init__.py
+parserx/export/__init__.py
+parserx/gmail/__init__.py
+parserx/mbox/__init__.py
+parserx/search/__init__.py
+parserx/storage/__init__.py
+parserx/ui/__init__.py
+tests/test_dates_auth.py
+tests/test_workflows.py
+requirements-lock.txt

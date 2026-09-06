@@ -1,17 +1,13 @@
+param([string]$Python = "python")
 $ErrorActionPreference = "Stop"
-
-python -m pip install -r requirements.txt
-
-if (-not (Test-Path "credentials.json")) {
-    Write-Error "credentials.json is missing. Put it beside main.py before building."
+Push-Location $PSScriptRoot
+try {
+    & $Python -m pip install -r requirements-lock.txt
+    if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed" }
+    & $Python -m PyInstaller --noconfirm --clean --onefile --windowed --name Parserx gui.py
+    if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+    Write-Host "Build complete: $PSScriptRoot\dist\Parserx.exe"
+    Write-Host "For Gmail, place credentials.json beside Parserx.exe."
+} finally {
+    Pop-Location
 }
-
-python -m PyInstaller `
-    --clean `
-    --onefile `
-    --name Parserx `
-    --add-data "credentials.json;." `
-    main.py
-
-Write-Host ""
-Write-Host "Build complete: dist\Parserx.exe"
